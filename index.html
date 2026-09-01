@@ -17,9 +17,9 @@
        so without a changing URL a deploy can stay invisible on staff phones for
        10+ minutes (or until the service worker re-caches the stale copy).
        BUMP THIS TOGETHER WITH `CACHE` IN sw.js ON EVERY RELEASE. -->
-  <link rel="stylesheet" href="./style.css?v=19">
+  <link rel="stylesheet" href="./style.css?v=20">
   <!-- dark-luxe theme; must load AFTER style.css to override the light defaults -->
-  <link rel="stylesheet" href="./luxe.css?v=19">
+  <link rel="stylesheet" href="./luxe.css?v=20">
   <style>
     /* login */
     #login{ position:fixed; inset:0; background:#2E5E4E; color:#fff; display:flex; align-items:center; justify-content:center; padding:26px; z-index:1500; }
@@ -483,6 +483,7 @@
         <p class="done-ref__n" id="up-ref">—</p>
         <p class="done-ref__h">É por este número que o artigo é encontrado quando o hóspede o vier reclamar.</p>
       </div>
+      <p id="up-photowarn" hidden style="max-width:280px;margin:0;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.16);color:#fff;font-size:.86rem;line-height:1.35;"></p>
       <button class="send" style="max-width:240px;background:#fff;color:#2E5E4E;" id="up-again">Adicionar outro</button>
       <!-- without this the overlay covers the sheet's × and there is no way back -->
       <button class="send" style="max-width:240px;margin-top:10px;background:transparent;color:#fff;border:1px solid rgba(255,255,255,.55);font-size:.95rem;" id="up-back">Voltar à lista</button>
@@ -595,6 +596,7 @@
           <p class="done-ref__n" id="hk-ref">—</p>
           <p class="done-ref__h">Assim a receção encontra o artigo quando o hóspede o vier reclamar.</p>
         </div>
+        <p id="hk-photowarn" hidden style="max-width:280px;margin:0;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.16);color:#fff;font-size:.86rem;line-height:1.35;"></p>
         <button class="send" style="max-width:240px;background:#fff;color:#2E5E4E;" id="hk-again">Adicionar outro</button>
       </div>
     </div>
@@ -623,7 +625,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="./config.js?v=19"></script>
-  <script src="./sbapp.js?v=19" defer></script>
+  <script src="./config.js?v=20"></script>
+  <script src="./sbapp.js?v=20" defer></script>
 </body>
 </html>

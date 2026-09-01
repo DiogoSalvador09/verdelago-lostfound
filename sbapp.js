@@ -126,15 +126,32 @@ async function createItem(fields, files) {
     found_by: fields.found_by || '', found_by_key: nameKey(fields.found_by), source: fields.source || 'app',
   }).select().single();
   if (error) throw error;
+  // O artigo já está gravado; uma foto que falhe não pode desfazer isso. Mas
+  // também não pode desaparecer sem ninguém saber — era o que acontecia: o
+  // `if (!ue)` descartava a falha e o registo ficava sem fotografia, sem aviso
+  // nenhum a quem o registou. Agora contam-se as falhas e quem regista é
+  // avisado no ecrã de confirmação.
   const paths = [];
+  let falhas = 0;
   for (let i = 0; i < files.length; i++) {
     const blob = await compress(files[i]);
     const p = `${row.id}/${Date.now()}-${i}.jpg`;
     const { error: ue } = await sb.storage.from('items').upload(p, blob, { contentType: 'image/jpeg', upsert: true });
-    if (!ue) paths.push(p);
+    if (ue) { falhas++; console.error('[lf] falhou enviar foto', { item: row.id, i, error: ue }); }
+    else paths.push(p);
   }
   if (paths.length) await sb.from('items').update({ photos: paths }).eq('id', row.id);
-  return row;
+  return { row, falhas };
+}
+
+/* Aviso no ecrã de confirmação quando alguma foto não subiu. */
+function avisarFotos(elId, falhas) {
+  const el = $(elId); if (!el) return;
+  if (!falhas) { el.hidden = true; return; }
+  el.textContent = falhas === 1
+    ? 'O artigo ficou registado, mas 1 fotografia não chegou a subir. Abre o artigo e volta a adicioná-la.'
+    : `O artigo ficou registado, mas ${falhas} fotografias não chegaram a subir. Abre o artigo e volta a adicioná-las.`;
+  el.hidden = false;
 }
 
 /* ================= One-year sign-in ================= */
@@ -191,12 +208,61 @@ async function showApp() {
   $('appwrap').hidden = false; $('hk').hidden = true;
   await loadItems();
 }
+/* ---------- Assinar URLs de fotos, em lotes ----------
+   O Storage do Supabase recusa mais de 1000 caminhos por pedido. Verificado
+   contra este próprio projeto: 1000 caminhos -> HTTP 200; 1001 -> HTTP 400
+   {"message":"body/paths must NOT have more than 1000 items"}.
+
+   O loadItems() pedia TODAS as primeiras fotos num pedido só. Assim que o
+   catálogo passou dos 1000 artigos com foto, o pedido começou a rebentar — e
+   como só se lia `data` (o `error` era deitado fora), o `(data || [])` engolia
+   a falha e TODAS as miniaturas ficavam em branco de uma vez, sem nada na
+   consola. Daí "as fotos deixaram de aparecer" logo a seguir a uma leva de
+   registos novos.
+
+   Lotes de 500 para ter folga, e o erro passa a aparecer na consola. */
+const SIGN_BATCH = 500;
+async function signMany(paths, expiresIn = 3600) {
+  const out = [];
+  for (let i = 0; i < paths.length; i += SIGN_BATCH) {
+    const chunk = paths.slice(i, i + SIGN_BATCH);
+    const { data, error } = await sb.storage.from('items').createSignedUrls(chunk, expiresIn);
+    if (error) { console.error('[lf] falhou assinar fotos', { desde: i, n: chunk.length, error }); continue; }
+    out.push(...(data || []));
+  }
+  return out;
+}
+
+/* O PostgREST corta a resposta num número máximo de linhas definido no
+   servidor. Esta consulta não tinha .limit() nem .range() nenhum, portanto
+   dependia inteiramente desse corte — e quando o catálogo o ultrapassasse, os
+   artigos mais antigos desapareciam da lista sem aviso. Passa a pedir por
+   páginas até vir uma página incompleta. A ordem (found_date, id) é estável,
+   por isso a paginação não salta nem repete. */
+const PAGE = 1000;
+async function fetchAllItems() {
+  const all = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await sb.from('items').select('*')
+      .order('found_date', { ascending: false }).order('id', { ascending: false })
+      .range(from, from + PAGE - 1);
+    if (error) throw error;
+    all.push(...(data || []));
+    if (!data || data.length < PAGE) return all;
+  }
+}
+
 async function loadItems() {
-  const { data, error } = await sb.from('items').select('*').order('found_date', { ascending: false }).order('id', { ascending: false });
-  if (error) { $('empty').hidden = false; $('empty').querySelector('.empty-state__title').textContent = 'Erro ao carregar'; return; }
-  ITEMS = data || [];
+  let rows;
+  try { rows = await fetchAllItems(); }
+  catch (error) {
+    console.error('[lf] falhou carregar artigos', error);
+    $('empty').hidden = false; $('empty').querySelector('.empty-state__title').textContent = 'Erro ao carregar';
+    return;
+  }
+  ITEMS = rows;
   const firsts = ITEMS.filter(i => i.photos && i.photos.length).map(i => i.photos[0]);
-  if (firsts.length) { const { data: s } = await sb.storage.from('items').createSignedUrls(firsts, 3600); (s || []).forEach(x => { if (x.signedUrl) signedCache[x.path] = x.signedUrl; }); }
+  if (firsts.length) { (await signMany(firsts)).forEach(x => { if (x.signedUrl) signedCache[x.path] = x.signedUrl; }); }
   buildCats(); updateCounts(); renderList();
 }
 function buildCats() {
@@ -334,8 +400,7 @@ function renderTeam() {
         const paths = p.items.filter(x => x.photos && x.photos.length).map(x => x.photos[0]);
         let signed = {};
         if (paths.length) {
-          const { data } = await sb.storage.from('items').createSignedUrls(paths, 3600);
-          (data || []).forEach(s => { if (s.signedUrl) signed[s.path] = s.signedUrl; });
+          (await signMany(paths)).forEach(s => { if (s.signedUrl) signed[s.path] = s.signedUrl; });
         }
         wrap.innerHTML = p.items.map(it => {
           const u = it.photos && it.photos.length ? signed[it.photos[0]] : null;
@@ -426,9 +491,9 @@ async function openDetail(it) {
   pushLayer(() => { $('dv').hidden = true; DV = null; });
   renderDetail();
   if (it.photos && it.photos.length) {
-    const { data } = await sb.storage.from('items').createSignedUrls(it.photos, 3600);
+    const signed = await signMany(it.photos);
     if (DV !== it) return;                     // closed (or another item opened) while signing
-    dvPhotos = (data || []).map(d => d.signedUrl).filter(Boolean);
+    dvPhotos = signed.map(d => d.signedUrl).filter(Boolean);
     renderDetail();
   }
 }
@@ -771,8 +836,9 @@ $('up-form').addEventListener('submit', async (e) => {
   const title = $('up-title').value.trim(); if (!title) return;
   $('up-sending').hidden = false;
   try {
-    const row = await createItem({ title, category: $('up-cat').value, found_location: $('up-loc').value.trim(), storage_location: $('up-store').value, found_by: $('up-by').value.trim(), source: 'app' }, selected);
+    const { row, falhas } = await createItem({ title, category: $('up-cat').value, found_location: $('up-loc').value.trim(), storage_location: $('up-store').value, found_by: $('up-by').value.trim(), source: 'app' }, selected);
     $('up-ref').textContent = refCode(row);      // to be written on the bag
+    avisarFotos('up-photowarn', falhas);
     $('up-sending').hidden = true; $('up-done').hidden = false; await loadItems();
   } catch (err) { $('up-sending').hidden = true; alert('Não foi possível registar: ' + (err.message || err)); }
 });
@@ -826,9 +892,10 @@ $('hk-form').addEventListener('submit', async (e) => {
   let name = ''; try { name = localStorage.getItem('hk_name') || ''; } catch (e2) {}
   $('hk-sending').hidden = false;
   try {
-    const row = await createItem({ title, found_location: $('hk-loc').value.trim(), storage_location: $('hk-store').value, found_by: name, source: 'housekeeping' }, hkFiles);
+    const { row, falhas } = await createItem({ title, found_location: $('hk-loc').value.trim(), storage_location: $('hk-store').value, found_by: name, source: 'housekeeping' }, hkFiles);
     recordStaff(name);             // keeps last_seen current
     $('hk-ref').textContent = refCode(row);      // to be written on the bag
+    avisarFotos('hk-photowarn', falhas);
 
     hkFiles = []; $('hk-prev').innerHTML = ''; $('hk-form').reset();
     $('hk-sending').hidden = true; $('hk-done').hidden = false;
