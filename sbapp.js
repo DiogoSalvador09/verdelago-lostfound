@@ -270,13 +270,17 @@ function buildCats() {
   [...new Set(ITEMS.filter(onShelf).map(i => i.category).filter(Boolean))].sort((a, b) => clabel(a).localeCompare(clabel(b), 'pt'))
     .forEach(c => { const o = document.createElement('option'); o.value = c; o.textContent = clabel(c); sel.appendChild(o); });
 }
-// Once an item is handed back it belongs to the Devoluções tab, not the shelf.
-const onShelf = (it) => it.status !== 'returned';
+// A "prateleira" é o que ainda está cá. Um artigo devolvido ao hóspede ou
+// descartado já saiu: não pertence à lista de entrada, só ao seu próprio
+// separador. O descartado estava a faltar aqui — ficava à vista em "Todos"
+// como se ainda estivesse na arrecadação.
+const onShelf = (it) => it.status !== 'returned' && it.status !== 'disposed';
 function updateCounts() {
   const live = ITEMS.filter(onShelf);
   const s = { all: live.length, found: live.filter(i => i.status === 'found').length,
     stored: live.filter(i => i.status === 'stored').length,
-    returned: ITEMS.filter(i => i.status === 'returned').length };
+    returned: ITEMS.filter(i => i.status === 'returned').length,
+    disposed: ITEMS.filter(i => i.status === 'disposed').length };
   document.querySelectorAll('#pills .fpill__n').forEach(n => n.textContent = s[n.dataset.c]);
 }
 function currentList() {
