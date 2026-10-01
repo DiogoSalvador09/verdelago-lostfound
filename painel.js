@@ -1,6 +1,8 @@
-/* Painel — static mirror of the internal /dashboard analytics view.
-   Renders from data.json .stats, reproducing the same KPIs, 12-month trend,
-   breakdowns and activity feed as the app on the resort network. */
+/* Painel — the analytics view, for signed-in managers only.
+   It used to render a public data.json snapshot exported from the resort PC.
+   Now it reads the live items from Supabase (RLS: authenticated only) and
+   computes the same KPIs, 12-month trend and breakdowns in the browser.
+   No session -> back to the app's login. Housekeeping -> back to their form. */
 
 const CL = { Clothing:'Roupa', Electronics:'Eletrónica', Documents:'Documentos', Keys:'Chaves',
   'Bags & Luggage':'Malas e Bagagem', 'Jewelry & Watches':'Joias e Relógios', Toiletries:'Artigos de Higiene',
@@ -52,7 +54,7 @@ function trendSvg(monthly) {
 }
 
 function render(st) {
-  const k = st.kpi, sc = st.statusCounts, ts = st.typeSplit;
+  const k = st.kpi, sc = st.statusCounts;
   const maxOf = (a, key) => a.reduce((m, r) => Math.max(m, r[key]), 0);
   let h = '';
 
@@ -81,7 +83,7 @@ function render(st) {
 
   // KPIs
   h += '<div class="an-kpis">'
-    + `<div class="${CARD}"><div class="an-kpi__lbl">Total registado</div><div class="an-kpi__n">${k.total}</div><div class="an-kpi__sub">${ts.lost} perdidos · ${ts.storage} proprietários</div></div>`
+    + `<div class="${CARD}"><div class="an-kpi__lbl">Total registado</div><div class="an-kpi__n">${k.total}</div><div class="an-kpi__sub">desde o início</div></div>`
     + `<div class="${CARD}"><div class="an-kpi__lbl">Em mãos agora</div><div class="an-kpi__n" style="color:#2563EB;">${k.active}</div><div class="an-kpi__sub">${sc.found} encontrados · ${sc.stored} armazenados</div></div>`
     + `<div class="${CARD}"><div class="an-kpi__lbl">Devolvidos</div><div class="an-kpi__n" style="color:#059669;">${k.returned}</div><div class="an-kpi__sub">Taxa de devolução: ${k.returnRate}%</div></div>`
     + `<div class="${CARD}"><div class="an-kpi__lbl">Descartados</div><div class="an-kpi__n" style="color:#9CA3AF;">${k.disposed}</div><div class="an-kpi__sub">${k.avgDaysToReturn == null ? 'Sem devoluções' : 'Devolução média: ' + k.avgDaysToReturn + ' dias'}</div></div>`
@@ -150,17 +152,117 @@ function render(st) {
 const hh = new Date().getHours();
 document.getElementById('saudacao').textContent = hh < 12 ? 'Bom dia' : (hh < 20 ? 'Boa tarde' : 'Boa noite');
 
-fetch('./data.json?v=' + Date.now(), { cache: 'no-store' })
-  .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
-  .then((d) => {
-    if (!d.stats) throw new Error('sem stats');
-    if (d.updated) {
-      const dt = new Date(d.updated);
-      document.getElementById('updated').textContent = 'Atualizado a ' + dt.toLocaleString('pt-PT', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' });
-    }
-    render(d.stats);
-  })
-  .catch((e) => {
+const sb = supabase.createClient(CONFIG.url, CONFIG.anon, {
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+});
+document.getElementById('logout').addEventListener('click', async (e) => {
+  e.preventDefault(); await sb.auth.signOut(); location.replace('./');
+});
+
+// Same return record sbapp.js writes into notes when an item is handed back.
+const RT_RE = /^\[devolucao\]\s*(\{.*\})[ \t]*$/m;
+function returnedAt(it) {
+  const m = (it.notes || '').match(RT_RE);
+  if (m) { try { const r = JSON.parse(m[1]); if (r.when) return r.when; } catch (e) {} }
+  return it.updated_at || null;
+}
+
+const PAGE = 1000;
+async function fetchAllItems() {
+  const all = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await sb.from('items').select('*')
+      .order('found_date', { ascending: false }).order('id', { ascending: false })
+      .range(from, from + PAGE - 1);
+    if (error) throw error;
+    all.push(...(data || []));
+    if (!data || data.length < PAGE) return all;
+  }
+}
+
+const DAY = 86400000;
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const ym = (v) => { const d = new Date(v); return isNaN(d) ? null : ymd(d).slice(0, 7); };
+const ageDays = (fd) => fd ? Math.floor((Date.now() - new Date(fd + 'T00:00:00').getTime()) / DAY) : null;
+function countBy(list, key, name, limit) {
+  const m = {};
+  for (const it of list) { const v = (key(it) || '').trim(); if (v) m[v] = (m[v] || 0) + 1; }
+  const r = Object.entries(m).map(([k, c]) => ({ [name]: k, c })).sort((a, b) => b.c - a.c);
+  return limit ? r.slice(0, limit) : r;
+}
+
+function computeStats(items) {
+  const now = new Date(), today = ymd(now), monthKey = today.slice(0, 7);
+  const by = (st) => items.filter((i) => i.status === st);
+  const found = by('found'), stored = by('stored'), returned = by('returned'), disposed = by('disposed');
+  const inHand = found.concat(stored);
+  const resolved = returned.length + disposed.length;
+
+  const gaps = returned.map((i) => {
+    const r = returnedAt(i); if (!r || !i.found_date) return null;
+    return (new Date(r) - new Date(i.found_date + 'T00:00:00')) / DAY;
+  }).filter((x) => x != null && x >= 0);
+  const avgDaysToReturn = gaps.length ? Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length) : null;
+
+  const regByMonth = {}, retByMonth = {};
+  for (const i of items) { const k = ym(i.created_at); if (k) regByMonth[k] = (regByMonth[k] || 0) + 1; }
+  for (const i of returned) { const k = ym(returnedAt(i)); if (k) retByMonth[k] = (retByMonth[k] || 0) + 1; }
+  const PT = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+  const monthly = [];
+  for (let n = 11; n >= 0; n--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - n, 1);
+    const key = ymd(d).slice(0, 7);
+    monthly.push({ label: PT[d.getMonth()], year: String(d.getFullYear()).slice(2), isYearStart: d.getMonth() === 0,
+      registered: regByMonth[key] || 0, returned: retByMonth[key] || 0 });
+  }
+
+  // 90-day holding rule, same as the item timer in the app
+  const aged = inHand.map((i) => ({ i, days: ageDays(i.found_date) })).filter((x) => x.days != null);
+  const expiring = aged.filter((x) => x.days >= 83 && x.days < 90);
+  const overdue = aged.filter((x) => x.days >= 90);
+
+  // No activity log table in Supabase: the feed is built from registrations and returns.
+  const events = [];
+  for (const i of items) {
+    if (i.created_at) events.push({ action: 'Registado', item_title: i.title, un: i.found_by || '', created_at: i.created_at, details: '' });
+    if (i.status === 'returned') { const r = returnedAt(i); if (r) events.push({ action: 'Devolvido', item_title: i.title, un: '', created_at: r, details: '' }); }
+  }
+  events.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+  return {
+    kpi: {
+      total: items.length, active: inHand.length, returned: returned.length, disposed: disposed.length,
+      returnRate: resolved ? Math.round(returned.length / resolved * 100) : 0,
+      registeredToday: items.filter((i) => i.found_date === today).length,
+      registeredThisMonth: items.filter((i) => ym(i.created_at) === monthKey).length,
+      returnedThisMonth: returned.filter((i) => ym(returnedAt(i)) === monthKey).length,
+      avgDaysToReturn, expiringSoon: expiring.length, overdue: overdue.length,
+    },
+    statusCounts: { found: found.length, stored: stored.length, returned: returned.length, disposed: disposed.length },
+    typeSplit: null,
+    byCategory: countBy(items, (i) => i.category || 'Other', 'category'),
+    byLocation: countBy(items, (i) => i.found_location, 'loc', 8),
+    byStorage: countBy(inHand, (i) => i.storage_location, 'loc'),
+    byFinder: countBy(items, (i) => i.found_by, 'fb', 8),
+    monthly,
+    expiringList: aged.filter((x) => x.days >= 83).sort((a, b) => b.days - a.days).slice(0, 12)
+      .map((x) => ({ id: x.i.id, title: x.i.title, category: x.i.category, found_date: x.i.found_date, days: x.days })),
+    recentActivity: events.slice(0, 15),
+  };
+}
+
+(async () => {
+  let session = null;
+  try { const { data } = await sb.auth.getSession(); session = data && data.session; } catch (e) {}
+  if (!session) { location.replace('./'); return; }
+  const role = (session.user.app_metadata && session.user.app_metadata.role) || 'manager';
+  if (role === 'housekeeping') { location.replace('./'); return; }
+  try {
+    render(computeStats(await fetchAllItems()));
+    document.getElementById('updated').textContent = 'Atualizado a ' + new Date().toLocaleString('pt-PT',
+      { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' });
+  } catch (e) {
     document.getElementById('body').innerHTML = '<p style="color:#999;">Não foi possível carregar o painel.</p>';
     console.error(e);
-  });
+  }
+})();

@@ -45,7 +45,7 @@
         </a>
       </div>
       <div class="navbar__user">
-        <span class="navbar__readonly">Consulta pública</span>
+        <a href="#" id="logout" class="navbar__link">Sair</a>
       </div>
     </div>
   </nav>
@@ -59,10 +59,10 @@
         </div>
         <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
           <span id="updated" style="font-size:0.78rem;color:#8A948C;"></span>
-          <a href="./hk.html" class="btn btn--primary" style="border-radius:12px;padding:10px 22px;font-weight:700;">+ Novo Artigo</a>
+          <a href="./" class="btn btn--primary" style="border-radius:12px;padding:10px 22px;font-weight:700;">+ Novo Artigo</a>
         </div>
       </div>
-      <div id="body"></div>
+      <div id="body"><p style="color:#999;">A carregar…</p></div>
     </div>
   </main>
 </div>
@@ -73,6 +73,8 @@
   </div>
 </footer>
 
-<script src="./painel.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="./config.js?v=21"></script>
+<script src="./painel.js?v=22" defer></script>
 </body>
 </html>

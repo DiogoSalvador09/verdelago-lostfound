@@ -38,20 +38,19 @@
       <p>Toque para abrir o formulário de registo.</p>
       <a class="btn" id="go" href="#">Abrir</a>
     </div>
-    <div id="fail" style="display:none">
-      <h1>A reiniciar…</h1>
-      <div class="err">
-        A aplicação está a reiniciar. Costuma demorar <b>1 a 2 minutos</b>.
-        <br><br>Toque em <b>Tentar de novo</b> daqui a um minuto.
-        <br><br>Na rede do resort funciona sempre:
-        <br><b>[removido]:3500/hk/new</b>
-      </div>
-      <a class="btn" id="retry" href="#">Tentar de novo</a>
-    </div>
-    <p class="muted">Verdelago Resort — Housekeeping</p>
+    <div id="fail" style="display:none"></div>
+    <p class="muted">Verdelago Resort — Perdidos e Achados</p>
   </div>
 
-  <script>window.BRIDGE_TARGET = 'hk';</script>
-  <script src="./bridge.js" defer></script>
+  <script>
+    // This used to forward to the resort PC's Cloudflare tunnel via link.json.
+    // That tunnel is retired: the app (and its login) lives here on GitHub Pages now.
+    document.getElementById('go').href = './';
+    setTimeout(function () {
+      document.getElementById('loading').style.display = 'none';
+      document.getElementById('manual').style.display = 'block';
+    }, 2500);
+    location.replace('./');
+  </script>
 </body>
 </html>
