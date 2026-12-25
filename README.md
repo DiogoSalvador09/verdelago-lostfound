@@ -1,66 +1,152 @@
-# 🧳 Verdelago Lost & Found
+<div align="center">
 
-The lost & found app for Verdelago Resort in the Algarve.
+<img src="icon-512.png" width="112" height="112" alt="Verdelago Lost &amp; Found icon">
 
-**App (staff login): https://diogosalvador09.github.io/verdelago-lostfound/**
+# Verdelago Lost & Found
 
-## The problem
+**The lost and found app for Verdelago Resort. Housekeeping logs what they find, reception gives it back.**
 
-Guests leave things behind all the time: sunglasses, chargers, a kid's toy, sometimes a passport. Housekeeping finds them while cleaning the villas. Before this app, the item went into a bag, maybe got written in a notebook, and when the guest called a week later, reception had to go and dig through shelves hoping to find it.
+[![Live app](https://img.shields.io/badge/app-live-111111?style=flat-square)](https://diogosalvador09.github.io/verdelago-lostfound/)
+[![Platform: PWA](https://img.shields.io/badge/platform-PWA-111111?style=flat-square&logo=pwa&logoColor=white)](#install-on-a-phone)
+[![Built with JavaScript](https://img.shields.io/badge/built%20with-JavaScript-111111?style=flat-square&logo=javascript&logoColor=white)](#how-it-works)
+[![Backend: Supabase](https://img.shields.io/badge/backend-Supabase-111111?style=flat-square&logo=supabase&logoColor=white)](#database)
 
-Now every item has a photo, a number and a place, and anyone at reception can find it in a few seconds.
+<br>
 
-## How it works, step by step
+<img src="docs/items.png" width="820" alt="The item list: photo tiles with a status, a bag number and the days left for each item">
 
-**1. Housekeeping finds something.**
-They open the app on their phone (there's a QR code poster in the housekeeping room that opens it straight away). The first time, they pick their name from a list, and the phone remembers it. After that it's just:
-take a photo, write what it is ("black Ray-Ban sunglasses"), where they found it ("villa 12, bedroom") and where they're putting it away. Then send.
+<sub>The real app with made-up items. The interface is in Portuguese.</sub>
 
-**2. The app gives the item a number.**
-Something like `HSK-014`. They write that number on the bag. This is the most important part: months later, a bag on a shelf can always be matched back to its record, and the record always tells you which bag to look for.
+<br><br>
 
-**3. The app sorts it out by itself.**
-It guesses the category from the description ("óculos" goes to Jewelry & Watches, "carregador" to Electronics, and so on), shrinks the photos so they upload fast on bad Wi-Fi, and marks the item as *stored* as soon as it has a storage place. Nobody has to remember to tick extra boxes.
+### [Open the app](https://diogosalvador09.github.io/verdelago-lostfound/)
 
-**4. A guest calls.**
-Reception searches by what the guest describes ("sunglasses"), by villa, by who found it, or by the bag number. Typing `HSK-014`, `hsk 14` or just `14` all land on the same item. They see the photo, so they can check with the guest that it's really theirs.
+For resort staff. A login is required.
 
-**5. The item goes back.**
-Reception marks it as *returned* and notes who it went back to. It leaves the open list but stays in the history, in case anyone asks later.
+</div>
 
-**6. Nothing sits there forever.**
-Each item shows a countdown from the day it was found (90 days). It changes colour when a month is left and again in the last week, so it's easy to see what can be discarded. Discarded items are also kept in the history.
+<br>
 
-**7. Managers see the big picture.**
-A dashboard shows how many items are on the shelf, how many went back to guests, how many were discarded, and which housekeepers are registering the most.
+Guests leave things behind: sunglasses, chargers, a child's toy, sometimes a passport. This app gives every found item a photo, a number and a storage place, so when a guest calls a week later, reception can search for it instead of digging through shelves.
 
-## Two kinds of login
+## Contents
 
-| Who | What they see |
+- [Features](#features)
+- [Usage](#usage)
+- [Install on a phone](#install-on-a-phone)
+- [How it works](#how-it-works)
+- [Database](#database)
+- [Privacy](#privacy)
+- [Known limits](#known-limits)
+- [Development](#development)
+- [Built with](#built-with)
+
+## Features
+
+| | |
 |---|---|
-| **Housekeeping** | Only the "log an item" screen. Photo, description, send. Nothing else to learn. |
-| **Reception / managers** | The full app: search, edit any item, change status, history, dashboard. |
+| **Quick to log** | Take up to five photos, say what it is and where it was found, and send. |
+| **A number for every bag** | Each item gets a reference such as `HSK-014` to write on its bag, so bag and record can always be matched. |
+| **Search** | Find an item by description, place, room, category, finder or bag number. `HSK-014`, `hsk 14` and `14` all find the same item. |
+| **Sorts itself** | The category is guessed from the description. An item with a storage place is marked as stored automatically. |
+| **Return log** | Records who took the item, when, and any notes. |
+| **90-day countdown** | Shows the days left on each item. It changes colour at 30 days and again at 7. |
+| **Dashboard** | Items in hand, return rate, 12-month trend, and where things are lost most. |
+| **Team view** | Shows who is using the app and what each person has logged. |
 
-## Guest privacy
+<div align="center">
+<img src="docs/dashboard.png" width="820" alt="The dashboard with items close to expiring, totals and a 12-month trend">
+</div>
 
-Nothing in this app is public. You can't see a single item or photo without a staff login. Every table in the database has row-level security, and the photos are only shown through links that expire after an hour. There used to be a public catalogue page; it was removed so guests' belongings are never visible to strangers.
+## Usage
 
-The key in `config.js` is Supabase's public "anon" key. It's meant to be published and can't read anything on its own without a logged-in staff account.
+There are two kinds of account:
 
-## How it's built
-
-- Plain HTML, CSS and JavaScript, hosted for free on **GitHub Pages**. No build step, no framework.
-- **Supabase** for the login, the database and the photo storage.
-- Installs on a phone like a normal app (PWA). It always loads fresh data from the internet, so staff never look at an old list by mistake.
-- Staff stay logged in for a year, so nobody has to remember a password on a busy morning.
-
-## Files
-
-| File | What it is |
+| Account | What it opens |
 |---|---|
-| `index.html` + `sbapp.js` | the main app (both roles) |
-| `hk.html` | the link on the housekeeping QR poster |
-| `painel.html` + `painel.js` | manager dashboard |
-| `entrar.html` | shortcut that opens the app |
-| `sw.js`, `manifest.webmanifest` | install on phone + offline fallback |
-| `flyer-housekeeping.png`, `tutorial-housekeeping.pdf` | the poster and the short guide for the housekeeping team |
+| **Housekeeping** | Only the form for logging an item |
+| **Reception and managers** | The item list, editing, returns, the team view and the dashboard |
+
+<div align="center">
+<img src="docs/phone.png" width="620" alt="Two phone screens: the housekeeping form and the details of an item">
+</div>
+
+An item moves through these states:
+
+```mermaid
+flowchart LR
+  Found[Found] -->|given a storage place| Stored[Stored]
+  Found --> Returned[Returned to guest]
+  Stored --> Returned
+  Found --> Discarded[Discarded]
+  Stored --> Discarded
+```
+
+Returned and discarded items leave the main list but stay in the history.
+
+The dashboard is at [`/painel.html`](https://diogosalvador09.github.io/verdelago-lostfound/painel.html).
+
+## Install on a phone
+
+- **Android:** open the app in Chrome, sign in and tap **Instalar**.
+- **iPhone and iPad:** open it in Safari, tap **Share**, then **Add to Home Screen**.
+
+The housekeeping team has a [poster](flyer-housekeeping.png) and a [three-page guide](tutorial-housekeeping.pdf), both in Portuguese. The poster's QR code opens the sign-in screen with the username filled in.
+
+## How it works
+
+The app is plain HTML, CSS and JavaScript with no framework and no build step. GitHub Pages serves the files, and the browser talks directly to Supabase for sign-in, data and photos.
+
+- **Photos** are scaled down to 1600 px and compressed on the phone before upload.
+- **The service worker** always tries the network first, so staff don't work from an old list. Its cache is only a fallback, and item data is never cached.
+- **Sign-in** lasts up to a year on each device.
+
+| File | What it does |
+|---|---|
+| `index.html`, `sbapp.js` | The main app, for both kinds of account |
+| `painel.html`, `painel.js` | The dashboard |
+| `style.css`, `luxe.css` | Base styles, and the theme on top of them |
+| `config.js` | Supabase address and public key |
+| `sw.js`, `manifest.webmanifest` | Phone install and offline fallback |
+| `hk.html`, `entrar.html`, `catalogo.html` | Old links that now redirect to the app |
+
+## Database
+
+The app uses one Supabase project. The database setup is not in this repository.
+
+| Name | Type | What it holds |
+|---|---|---|
+| `items` | Table | One row per item: description, category, places, finder, dates, status, notes and photo paths |
+| `staff` | Table | The names entered in the app, with when each was last seen |
+| `items` | Storage bucket | The photos |
+
+## Privacy
+
+- Items are only shown after signing in. There is no public catalogue.
+- Photos open through signed links that expire after an hour.
+- The key in `config.js` is Supabase's public key, which is meant to be in the browser. Access is decided by the database's row-level security rules.
+
+## Known limits
+
+- Logging or finding an item needs an internet connection.
+- The 90-day countdown is a reminder. Nothing is discarded automatically.
+- Return details are kept inside the item's notes, not in their own columns.
+- The interface is only in Portuguese.
+
+## Development
+
+The pages expect to be served from `/verdelago-lostfound/`, so start the server one folder up:
+
+```bash
+git clone https://github.com/DiogoSalvador09/verdelago-lostfound.git
+python -m http.server 8000
+```
+
+Then open `http://localhost:8000/verdelago-lostfound/`. This uses the **live database**, so anything you save there is real.
+
+Every push to `main` goes live through GitHub Pages. When you change a script or stylesheet, raise the `?v=` numbers in the HTML files and both `CACHE` and `V` in `sw.js`, so phones pick up the new version.
+
+## Built with
+
+- [Supabase](https://supabase.com): sign-in, database and photo storage
+- [GitHub Pages](https://pages.github.com): hosting

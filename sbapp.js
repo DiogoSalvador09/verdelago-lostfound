@@ -1001,24 +1001,16 @@ if ('serviceWorker' in navigator) {
 }
 
 /* ================= Boot ================= */
-// A QR poster carries #k=<code>. The code maps to a login below, so the
-// housekeeping team never types (or even sees) a password: scan → signed in →
-// asked only for their name. The code is not the password; swapping it later
-// only means reprinting the poster.
-const QR_LOGINS = {
-  hk: { email: 'housekeeping@verdelago.pt', password: 'Housekeeping2026' },
-};
-async function tryQrLogin() {
+// A QR poster carries #k=<code>. The code only fills in the username, so the
+// housekeeping team just types the password, once per phone. Never put a
+// password here: this file is public.
+const QR_USERS = { hk: 'housekeeping' };
+function prefillQrUser() {
   const m = (location.hash || '').match(/[#&]k=([A-Za-z0-9_-]+)/);
-  if (!m) return null;
-  const creds = QR_LOGINS[m[1]];
-  // clear the hash immediately so the code isn't left sitting in the address bar
+  if (!m) return;
+  // clear the hash so the code isn't left sitting in the address bar
   history.replaceState(null, '', location.pathname + location.search);
-  if (!creds) return null;
-  const { data, error } = await sb.auth.signInWithPassword({ email: creds.email, password: creds.password });
-  if (error || !data.session) return null;
-  stampAuth();
-  return data.session;
+  if (m[1] === 'hk') $('u').value = QR_USERS.hk;
 }
 
 /* Keeping people signed in, especially on iOS.
@@ -1059,7 +1051,6 @@ sb.auth.onAuthStateChange((event) => {
     showLogin('Passou um ano desde a última entrada. Introduza a palavra-passe novamente.');
     return;
   }
-  const qr = await tryQrLogin();
-  if (qr) { route(qr); return; }
+  prefillQrUser();
   showLogin();
 })();
